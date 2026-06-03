@@ -14,6 +14,12 @@ import {
   type MigrationJobSnapshot,
 } from "../services/dataverseClient";
 import { generateModelDrivenApp } from "../services/modelDrivenAppBuilder";
+import {
+  gatherTranscriptInput,
+  buildTranscriptMarkdown,
+  downloadTextFile,
+  makeTranscriptFilename,
+} from "../services/transcript";
 import type { ProgressEvent } from "../services/schemaCreator";
 import type { ValidationReport } from "../services/validator";
 import type { MigrationPlan } from "../types/manifest";
@@ -56,6 +62,23 @@ export function HistoryDetailPage({ jobId, onBack }: Props) {
     | { kind: "done"; playUrl: string }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+
+  const [saving, setSaving] = useState(false);
+
+  async function handleSaveTranscript() {
+    setSaving(true);
+    setError(null);
+    try {
+      const client = getDataverseClient();
+      const input = await gatherTranscriptInput(jobId, client);
+      const md = buildTranscriptMarkdown(input);
+      downloadTextFile(makeTranscriptFilename(input.job.name, input.job.id), md);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function load() {
     setError(null);
@@ -194,6 +217,13 @@ export function HistoryDetailPage({ jobId, onBack }: Props) {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <Button
+              variant="secondary"
+              onClick={() => void handleSaveTranscript()}
+              disabled={loading || saving}
+            >
+              {saving ? "Saving…" : "Save transcript"}
+            </Button>
             {mdaState.kind !== "done" && (
               <Button
                 variant="secondary"
