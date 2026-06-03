@@ -78,7 +78,16 @@ function fmt(n: number): string {
   return n.toLocaleString();
 }
 
-/** "2026-06-03T14:32:10.123Z" → "2026-06-03 14:32 UTC". Falls back to the raw string. */
+/** Escape characters that would break a Markdown table cell. */
+function cell(s: string): string {
+  return s.replace(/\|/g, "\\|");
+}
+
+/**
+ * "2026-06-03T14:32:10.123Z" → "2026-06-03 14:32 UTC". Falls back to the raw string.
+ * The "UTC" suffix is only correct for `Date.prototype.toISOString()` output (always Z);
+ * callers passing an offset ISO string would be mislabeled.
+ */
 function formatStamp(iso: string): string {
   const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(iso);
   return m ? `${m[1]} ${m[2]} UTC` : iso;
@@ -109,7 +118,7 @@ export function buildTranscriptMarkdown(input: TranscriptInput): string {
     lines.push(`| Expected rows | ${fmt(report.totals.expected)} |`);
     lines.push(`| Loaded rows | ${fmt(report.totals.actual)} |`);
     lines.push(`| Rejected | ${fmt(report.totals.rejected)} |`);
-    lines.push(`| Solution / prefix | ${job.solution ?? "—"} / ${job.prefix ?? "—"} |`);
+    lines.push(`| Solution / prefix | ${cell(job.solution ?? "—")} / ${cell(job.prefix ?? "—")} |`);
     if (mdaPlayUrl) lines.push(`| Model-driven app | ${mdaPlayUrl} |`);
   } else {
     lines.push(`No validation data.`);
@@ -127,7 +136,7 @@ export function buildTranscriptMarkdown(input: TranscriptInput): string {
     lines.push(`| --- | --- | --- | --- | --- |`);
     for (const t of report.tables) {
       lines.push(
-        `| ${t.accessTable} | ${t.dataverseTable} | ${fmt(t.expected)} | ${fmt(t.actual)} | ${t.status} |`,
+        `| ${cell(t.accessTable)} | ${cell(t.dataverseTable)} | ${fmt(t.expected)} | ${fmt(t.actual)} | ${cell(t.status)} |`,
       );
     }
   } else {
