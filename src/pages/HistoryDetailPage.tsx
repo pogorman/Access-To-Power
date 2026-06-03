@@ -64,17 +64,18 @@ export function HistoryDetailPage({ jobId, onBack }: Props) {
   >({ kind: "idle" });
 
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   async function handleSaveTranscript() {
     setSaving(true);
-    setError(null);
+    setSaveError(null);
     try {
       const client = getDataverseClient();
       const input = await gatherTranscriptInput(jobId, client);
       const md = buildTranscriptMarkdown(input);
       downloadTextFile(makeTranscriptFilename(input.job.name, input.job.id), md);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setSaveError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
@@ -220,7 +221,7 @@ export function HistoryDetailPage({ jobId, onBack }: Props) {
             <Button
               variant="secondary"
               onClick={() => void handleSaveTranscript()}
-              disabled={loading || saving}
+              disabled={!job || saving}
             >
               {saving ? "Saving…" : "Save transcript"}
             </Button>
@@ -244,6 +245,7 @@ export function HistoryDetailPage({ jobId, onBack }: Props) {
       <main className="flex-1 overflow-y-auto px-8 py-8">
         <div className="max-w-6xl mx-auto space-y-6">
           {error && <Alert intent="error" title="Couldn't load this migration">{error}</Alert>}
+          {saveError && <Alert intent="error">{saveError}</Alert>}
 
           {mdaState.kind === "running" && (
             <Alert intent="info" title="Generating model-driven app">
