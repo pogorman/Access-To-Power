@@ -80,10 +80,12 @@ enters `TranscriptInput`.
 
 ### Report shape reconciliation
 
-The two screens hold the report in different shapes: `HistoryDetailPage` has a
-`ReportShape` (which may carry totals/tables directly *or* nested under
-`.validation`), while `ValidateStep` has a `ValidationReport` directly. Rather than
-leak that into the builder, `TranscriptInput.report` is a single **normalized** shape:
+Both screens route through `gatherTranscriptInput`, so the builder only ever sees one
+shape. `gatherTranscriptInput` runs the raw migration report through the canonical
+`parseHelperMigrationReport` (the same parser `MigrateStep` uses) to get a
+`ValidationReport`; `ValidateStep` passes its in-memory `ValidationReport` as an
+override. A single `normalizeReport(src: ValidationReport | null)` then collapses that
+into the builder's normalized shape:
 
 ```ts
 interface TranscriptReport {
@@ -98,11 +100,9 @@ interface TranscriptReport {
 }
 ```
 
-A `normalizeReport(src: ReportShape | ValidationReport | null): TranscriptReport | null`
-helper performs the same `report?.tables ?? report?.validation?.tables` fallback that
-`HistoryDetailPage` already does today. `gatherTranscriptInput` calls it on the fetched
-report; `ValidateStep` calls it on its `ValidationReport` override. The pure builder
-only ever sees `TranscriptReport`.
+The pure builder only ever sees `TranscriptReport`. (`HistoryDetailPage`'s own
+`ReportShape` state is left untouched — the save handler calls `gatherTranscriptInput`
+rather than reusing that state, which keeps both surfaces on one identical path.)
 
 The activity-log NDJSON parsing (`split` → `JSON.parse` per line, falling back to a
 `{ kind: "log", message }` event) is duplicated today in both `MigrateStep` and
@@ -164,9 +164,10 @@ Rules:
 ### `HistoryDetailPage`
 - Add the same **"Save transcript"** button to the header action row, near
   **"Re-run migration"**.
-- It already holds `job`, `report`, `logLines`, and the MDA result in state, so it
-  builds `TranscriptInput` from in-memory state directly (no extra fetch) and calls
-  `buildTranscriptMarkdown` → `downloadTextFile`.
+- The save handler calls `gatherTranscriptInput(jobId, client)` with no overrides,
+  then `buildTranscriptMarkdown` → `downloadTextFile`. This re-reads the persisted
+  job/report/log/MDA on click (a handful of cheap reads on a user action) so its output
+  is identical to `ValidateStep`'s, rather than reusing the page's `ReportShape` state.
 - Disabled while `loading`.
 
 ### Filename
