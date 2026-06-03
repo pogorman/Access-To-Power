@@ -10,6 +10,12 @@ import type { ValidationReport } from "../services/validator";
 import { cx } from "../ui/cx";
 import { getDataverseClient } from "../services/dataverseClient";
 import { generateModelDrivenApp } from "../services/modelDrivenAppBuilder";
+import {
+  gatherTranscriptInput,
+  buildTranscriptMarkdown,
+  downloadTextFile,
+  makeTranscriptFilename,
+} from "../services/transcript";
 import type { MigrationPlan } from "../types/manifest";
 
 interface Props {
@@ -53,6 +59,28 @@ export function ValidateStep({ migrationJobId, report, plan, onBack, onRestart }
     | { kind: "done"; playUrl: string }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
+
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  async function handleSaveTranscript() {
+    if (!migrationJobId) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const client = getDataverseClient();
+      const input = await gatherTranscriptInput(migrationJobId, client, {
+        report,
+        mdaPlayUrl: mdaState.kind === "done" ? mdaState.playUrl : null,
+      });
+      const md = buildTranscriptMarkdown(input);
+      downloadTextFile(makeTranscriptFilename(input.job.name, input.job.id), md);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function handleGenerateApp() {
     if (!plan) return;
@@ -329,13 +357,24 @@ export function ValidateStep({ migrationJobId, report, plan, onBack, onRestart }
         </div>
       </Card>
 
+      {saveError && <Alert intent="error">{saveError}</Alert>}
+
       <div className="flex items-center justify-between pt-2">
         <Button variant="secondary" onClick={onBack}>
           Back
         </Button>
-        <Button variant="primary" onClick={onRestart}>
-          Start new migration
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            variant="secondary"
+            onClick={() => void handleSaveTranscript()}
+            disabled={!migrationJobId || saving}
+          >
+            {saving ? "Saving…" : "Save transcript"}
+          </Button>
+          <Button variant="primary" onClick={onRestart}>
+            Start new migration
+          </Button>
+        </div>
       </div>
     </div>
   );
